@@ -1,0 +1,36 @@
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use Illuminate\Support\Facades\Route;
+use App\Models\User;
+use Illuminate\Http\Request;
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login',    [AuthController::class, 'login']);
+
+// Protected routes
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/user',   [AuthController::class, 'me']);
+    Route::post('/logout',[AuthController::class, 'logout']);
+
+    // Example: role-based test endpoints
+    Route::get('/student/dashboard', function () {
+        if (request()->user()->role !== 'student') {
+            abort(403, 'Only students allowed');
+        }
+        return response()->json(['message' => 'Student dashboard']);
+    });
+
+    Route::get('/owner/dashboard', function () {
+        if (request()->user()->role !== 'owner') {
+            abort(403, 'Only owners allowed');
+        }
+        return response()->json(['message' => 'Owner dashboard']);
+    });
+
+    Route::get('/admin/dashboard', function () {
+        if (request()->user()->role !== 'admin') {
+            abort(403, 'Only admins allowed');
+        }
+        return response()->json(['message' => 'Admin dashboard']);
+    });
+});
