@@ -2,8 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use Illuminate\Support\Facades\Route;
-use App\Models\User;
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\Owner\PropertyController;
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login',    [AuthController::class, 'login']);
 
@@ -33,4 +32,20 @@ Route::middleware('auth:sanctum')->group(function () {
         }
         return response()->json(['message' => 'Admin dashboard']);
     });
+});
+// Owner property management routes
+Route::middleware(['auth:sanctum', 'role:owner'])->prefix('owner')->group(function () {
+    Route::get('/properties', [PropertyController::class, 'index']);
+    Route::post('/properties', [PropertyController::class, 'store']);
+    Route::get('/properties/{id}', [PropertyController::class, 'show']);
+    Route::put('/properties/{id}', [PropertyController::class, 'update']);
+    Route::patch('/properties/{id}', [PropertyController::class, 'update']);
+    Route::delete('/properties/{id}', [PropertyController::class, 'destroy']);
+
+    // photos
+    Route::post('/properties/{id}/photos', [PropertyController::class, 'uploadPhotos']);
+    Route::delete('/properties/{propertyId}/photos/{photoId}', [PropertyController::class, 'deletePhoto']);
+
+    // availability
+    Route::patch('/properties/{id}/availability', [PropertyController::class, 'setAvailability']);
 });
