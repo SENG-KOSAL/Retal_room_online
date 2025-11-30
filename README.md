@@ -71,3 +71,32 @@ Admin password   : admin123
 owner password   : owner123
 
 Owner meaning : owner property
+
+
+
+
+for testing curd property "owner" = done , not yet for upload photo
+student search :  Step 5 — Build Student Search
+
+for list property "public" = not yet see data  , done
+
+
+next task is admin controller : of room owner \ The system will alert admin if: 
+
+🔸 Price too low : 
+
+🔸 Missing information
+
+🔸 Only 1 photo
+
+🔸 Duplicate room detected
+
+🔸 More than 5 rooms posted in one day
+
+Admin then decides:
+
+Approve
+
+Reject
+
+Request more information

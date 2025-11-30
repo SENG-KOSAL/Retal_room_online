@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AuthController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Owner\PropertyController;
+use App\Http\Middleware\RoleMiddleware;
+use App\Http\Controllers\Api\PropertySearchController;
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login',    [AuthController::class, 'login']);
 
@@ -34,7 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 });
 // Owner property management routes
-Route::middleware(['auth:sanctum', 'role:owner'])->prefix('owner')->group(function () {
+Route::middleware(['auth:sanctum', RoleMiddleware::class . ':owner'])->prefix('owner')->group(function () {
     Route::get('/properties', [PropertyController::class, 'index']);
     Route::post('/properties', [PropertyController::class, 'store']);
     Route::get('/properties/{id}', [PropertyController::class, 'show']);
@@ -49,3 +51,5 @@ Route::middleware(['auth:sanctum', 'role:owner'])->prefix('owner')->group(functi
     // availability
     Route::patch('/properties/{id}/availability', [PropertyController::class, 'setAvailability']);
 });
+// Public property search route
+Route::get('/properties', [PropertySearchController::class, 'index']);
