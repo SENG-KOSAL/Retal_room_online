@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Owner\PropertyController;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Controllers\Api\PropertySearchController;
+use App\Http\Controllers\Api\Admin\AlertController;
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login',    [AuthController::class, 'login']);
 
@@ -53,3 +54,11 @@ Route::middleware(['auth:sanctum', RoleMiddleware::class . ':owner'])->prefix('o
 });
 // Public property search route
 Route::get('/properties', [PropertySearchController::class, 'index']);
+
+
+Route::middleware(['auth:sanctum', RoleMiddleware::class . ':admin'])->prefix('admin')->group(function () {
+    // existing admin routes...
+    Route::get('/alerts', [AlertController::class, 'index']);
+    Route::get('/alerts/{id}', [AlertController::class, 'show']);
+    Route::post('/alerts/{id}/action', [AlertController::class, 'action']);
+});

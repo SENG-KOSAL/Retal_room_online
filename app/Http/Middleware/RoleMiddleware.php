@@ -21,7 +21,12 @@ class RoleMiddleware
     public function handle(Request $request, Closure $next, ...$roles): Response
     {
         if (! $request->user()) {
-            return redirect()->route('login'); // or return json 401 for API
+            // For API requests return JSON 401 instead of redirecting to login page
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            return redirect()->route('login');
         }
 
         if (! in_array($request->user()->role, $roles)) {

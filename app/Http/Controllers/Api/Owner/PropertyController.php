@@ -11,6 +11,11 @@ use App\Models\PropertyPhoto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
+use App\Models\PropertyAlert;
+use Illuminate\Support\Str;
+use Carbon\Carbon;
+
+
 class PropertyController extends Controller
 {
     public function __construct()
@@ -39,7 +44,26 @@ class PropertyController extends Controller
         $data['owner_id'] = $request->user()->id;
         $data['availability'] = $data['availability'] ?? true;
 
+        // By default allow public listing (owner posts and it appears)
+        $data['is_approved'] = true; // visible by default; admin may later reject
+
         $property = Property::create($data);
+
+        // If photos were included via multipart, handle them (optional)
+        // If you have a separate upload endpoint keep this out; this covers both
+        if ($request->hasFile('photos')) {
+            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+            $disk = Storage::disk('public');
+            foreach ($request->file('photos') as $file) {
+                $path = $file->store("properties/{$property->id}", 'public');
+                $url = $disk->url($path);
+                $property->photos()->create(['photo_url' => $url]);
+            }
+        }
+
+        // Run automated checks and create property_alert(s) if needed
+        $this->generateAlertsForProperty($property);
+
 
         return response()->json($property, 201);
     }
@@ -158,5 +182,105 @@ class PropertyController extends Controller
         if ($user->id !== $property->owner_id) {
             abort(403, 'Unauthorized: not the owner of this property');
         }
+    }
+    // public function store(StorePropertyRequest $request)
+    // {
+    //     $data = $request->validated();
+    //     $data['owner_id'] = $request->user()->id;
+
+    //     // By default allow public listing (owner posts and it appears)
+    //     $data['is_approved'] = true; // visible by default; admin may later reject
+
+    //     $property = Property::create($data);
+
+    //     // If photos were included via multipart, handle them (optional)
+    //     // If you have a separate upload endpoint keep this out; this covers both
+    //     if ($request->hasFile('photos')) {
+    //         foreach ($request->file('photos') as $file) {
+    //             $path = $file->store("properties/{$property->id}", 'public');
+    //             $url = Storage::disk('public')->url($path);
+    //             $property->photos()->create(['photo_url' => $url]);
+    //         }
+    //     }
+
+    //     // Run automated checks and create property_alert(s) if needed
+    //     $this->generateAlertsForProperty($property);
+
+    //     return response()->json($property, 201);
+    // }
+
+    protected function generateAlertsForProperty(Property $property)
+    {
+        $reasons = [];
+
+        // 1) Missing information
+        $missing = [];
+        if (empty($property->description)) $missing[] = 'description';
+        if (empty($property->location)) $missing[] = 'location';
+        if (empty($property->price) && $property->price !== 0) $missing[] = 'price';
+        if (empty($property->type)) $missing[] = 'type';
+        if (empty($property->stay_type)) $missing[] = 'stay_type';
+        if (!empty($missing)) {
+            $reasons[] = 'missing_information';
+        }
+
+        // 2) Only 1 photo (or no photos)
+        $photoCount = $property->photos()->count();
+        if ($photoCount <= 1) {
+            $reasons[] = 'insufficient_photos';
+        }
+
+        // 3) Price too low:
+        // Use an env threshold for minimum allowed price or a percentage check.
+        // You can set MIN_PROPERTY_PRICE in .env (e.g., 30).
+        $minPrice = env('MIN_PROPERTY_PRICE', 30);
+        if (is_numeric($property->price) && $property->price < (float) $minPrice) {
+            $reasons[] = 'price_too_low';
+        } else {
+            // optional: detect extremely low price relative to avg price of same type in same location
+            $avg = Property::where('location', $property->location)
+                ->where('type', $property->type)
+                ->where('id', '!=', $property->id)
+                ->avg('price');
+            if ($avg && $property->price < ($avg * 0.5)) {
+                $reasons[] = 'price_unusually_low';
+            }
+        }
+
+        // 4) Duplicate room detection:
+        // Look for same title + same location + price within 10%
+        $possibleDuplicate = Property::where('id', '!=', $property->id)
+            ->whereRaw('LOWER(title) = ?', [mb_strtolower($property->title)])
+            ->whereRaw('LOWER(location) = ?', [mb_strtolower($property->location)])
+            ->where('price', '>=', $property->price * 0.9)
+            ->where('price', '<=', $property->price * 1.1)
+            ->exists();
+
+        if ($possibleDuplicate) {
+            $reasons[] = 'possible_duplicate';
+        }
+
+        // 5) More than 5 rooms posted in one day (by same owner)
+        $startOfDay = Carbon::now()->startOfDay();
+        $countToday = Property::where('owner_id', $property->owner_id)
+            ->where('created_at', '>=', $startOfDay)
+            ->count();
+        if ($countToday > 5) {
+            $reasons[] = 'too_many_posts_today';
+        }
+
+        // If any reasons were found, create an alert record for admin review
+        if (!empty($reasons)) {
+            PropertyAlert::create([
+                'property_id' => $property->id,
+                'reasons' => $reasons,
+                'status' => 'open',
+            ]);
+
+            // Optionally: notify admin via email / in-app notification (out of scope for this snippet)
+        }
+
+        // return reasons for debugging if needed
+        return $reasons;
     }
 }
